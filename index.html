@@ -1,7 +1,108 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CloudNote</title></head><body style="font:16px system-ui;max-width:600px;margin:60px auto;padding:20px"><h1>CloudNote</h1><p id="message">Opening your Google Drive note…</p><script>
-// Replace only the placeholder below with your deployed /exec URL.
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>CloudNote</title>
+<style>
+:root { color-scheme: light; --ink:#172334; --muted:#5e6b7d; --line:#d7dee7; --accent:#215ac4; }
+* { box-sizing:border-box; }
+body { margin:0; min-height:100vh; min-height:100dvh; display:grid; place-items:center; padding:20px; background:#f5f7fa; color:var(--ink); font:15px system-ui,sans-serif; }
+main { width:min(100%,440px); background:white; border:1px solid var(--line); border-radius:16px; padding:32px; }
+header { text-align:center; margin-bottom:28px; }
+header svg { color:var(--accent); }
+h1 { font-size:30px; letter-spacing:-.7px; margin:8px 0 2px; }
+header p,footer { color:var(--muted); margin:0; }
+label { font-weight:600; }
+input[type=password] { display:block; width:100%; padding:12px; margin:8px 0 14px; border:1px solid #aebaca; border-radius:8px; font:inherit; }
+input:focus-visible, button:focus-visible { outline:3px solid #96b7f5; outline-offset:2px; }
+.remember { display:flex; gap:8px; align-items:flex-start; font-size:14px; font-weight:400; }
+.remember input { margin-top:4px; accent-color:var(--accent); }
+button { width:100%; cursor:pointer; border:0; border-radius:8px; padding:12px; font:inherit; font-weight:600; }
+.primary { background:var(--accent); color:white; margin-top:20px; }
+.secondary { background:transparent; color:var(--muted); margin-top:5px; }
+#message { font-size:13px; color:#9c3319; overflow-wrap:anywhere; }
+#message:empty { display:none; }
+.hint { color:var(--muted); font-size:12px; line-height:1.5; margin:8px 0 0; }
+footer { border-top:1px solid var(--line); padding-top:18px; margin-top:20px; text-align:center; font-size:13px; }
+</style>
+</head>
+<body>
+<main>
+<header>
+<svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 16.2a4.5 4.5 0 0 0-1.5-8.75 6.8 6.8 0 0 0-13 2A3.5 3.5 0 0 0 6 16.5h13"/><path d="M9 13h6M9 16h5M9 19h4"/></svg>
+<h1>CloudNote</h1>
+<p>Google Drive Edition</p>
+</header>
+<form id="noteForm">
+<label for="token">Private note token</label>
+<input id="token" type="password" placeholder="Enter your private note token" autocomplete="off" autocapitalize="none" spellcheck="false" required>
+<label class="remember"><input type="checkbox" id="remember" checked> Remember this note on this device</label>
+<p class="hint">Use this option only on a trusted personal device. You can paste the token or the complete private note link.</p>
+<p id="message" role="status" aria-live="polite"></p>
+<button type="submit" class="primary">Open Note</button>
+<button type="button" class="secondary" id="forget">Forget saved note</button>
+</form>
+<footer>One link. Any device.</footer>
+</main>
+<script>
+'use strict';
+// Existing CloudNote deployment. This is the public app URL, not a private token.
 const APP_URL = 'https://script.google.com/macros/s/AKfycbzGUZN5Uo1dt-gw6N8_ytxtZGf3D226UW3ZNU7t4p-_9CDOmofY6xj6Qn0CQiBbFayUXg/exec';
-if(/^https:\/\/script\.google\.com\/.*\/exec$/.test(APP_URL)) {
-  location.replace(APP_URL+location.hash);
-} else {document.getElementById('message').textContent='The owner must configure the Apps Script deployment URL in this file.';}
-</script></body></html>
+const STORAGE_KEY = 'cloudnote:cloudenote:last-token:v1';
+const TOKEN_PATTERN = /^[a-f0-9]{64}$/;
+const input = document.getElementById('token');
+const remember = document.getElementById('remember');
+const message = document.getElementById('message');
+function extractToken(value) {
+  const raw = value.trim();
+  if (TOKEN_PATTERN.test(raw)) return raw;
+  if (raw.startsWith('#')) return TOKEN_PATTERN.test(raw.slice(1)) ? raw.slice(1) : '';
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== 'https:') return '';
+    const hash = url.hash.slice(1);
+    return TOKEN_PATTERN.test(hash) ? hash : '';
+  } catch { return ''; }
+}
+function clearSaved() {
+  try { localStorage.removeItem(STORAGE_KEY); return true; }
+  catch { return false; }
+}
+function openNote(token) {
+  location.replace(APP_URL + '#' + token);
+}
+document.getElementById('noteForm').addEventListener('submit', event => {
+  event.preventDefault();
+  const token = extractToken(input.value);
+  if (!token) { message.textContent = 'Please enter a valid 64-character private token or full note link.'; input.focus(); return; }
+  try {
+    if (remember.checked) localStorage.setItem(STORAGE_KEY, token);
+    else if (!clearSaved()) throw new Error('Storage unavailable');
+  } catch {
+    message.textContent = 'Browser storage is unavailable. Opening the note without changing saved preferences.';
+    if (remember.checked) alert('The note could not be remembered on this device. You can still open it.');
+    else alert('The saved token could not be cleared. Check your browser storage settings.');
+  }
+  openNote(token);
+});
+document.getElementById('forget').addEventListener('click', () => {
+  const cleared = clearSaved();
+  input.value = ''; remember.checked = false;
+  message.textContent = cleared ? 'Saved note forgotten on this browser.' : 'Unable to clear browser storage. Check your browser settings.';
+  input.focus();
+});
+// Existing links keep their original direct-open behavior. They do not silently save a new token.
+if (TOKEN_PATTERN.test(location.hash.slice(1))) {
+  openNote(location.hash.slice(1));
+} else {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved && TOKEN_PATTERN.test(saved)) input.value = saved;
+  } catch { remember.checked = false; }
+  if (location.hash) message.textContent = 'The private link is invalid. Please enter a valid token.';
+}
+</script>
+</body>
+</html>
