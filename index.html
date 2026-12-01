@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>CloudNote</title>
-<!-- CloudNote: local note selection; no private tokens in source. -->
+<!-- CloudNote V4: explicit note routing; no private tokens in source. -->
 <style>
 :root { color-scheme: light; --ink:#172334; --muted:#5e6b7d; --line:#d7dee7; --accent:#215ac4; }
 * { box-sizing:border-box; }
@@ -17,14 +17,12 @@ h1 { font-size:30px; letter-spacing:-.7px; margin:8px 0 2px; }
 header p,footer { color:var(--muted); margin:0; }
 label { font-weight:600; }
 input[type=password] { display:block; width:100%; padding:12px; margin:8px 0 14px; border:1px solid #aebaca; border-radius:8px; font:inherit; }
-input:focus-visible, button:focus-visible, .note-options input:focus-visible + span { outline:3px solid #96b7f5; outline-offset:2px; }
+input:focus-visible, button:focus-visible { outline:3px solid #96b7f5; outline-offset:2px; }
 .note-picker { border:0; padding:0; margin:0 0 18px; min-width:0; }
 .note-picker legend { font-weight:600; margin-bottom:8px; padding:0; }
 .note-options { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px; padding:4px; border:1px solid var(--line); background:#f5f7fa; border-radius:9px; }
-.note-options label { position:relative; cursor:pointer; min-width:0; }
-.note-options input { position:absolute; opacity:0; width:1px; height:1px; }
-.note-options span { display:block; text-align:center; font-size:13px; padding:9px 2px; border-radius:6px; color:var(--muted); }
-.note-options input:checked + span { color:white; background:var(--accent); }
+.note-options button { min-width:0; width:100%; background:transparent; text-align:center; font-size:13px; padding:9px 2px; border-radius:6px; color:var(--muted); touch-action:manipulation; }
+.note-options button[aria-pressed="true"] { color:white; background:var(--accent); }
 #previous { padding:6px 0; font-size:12px; text-align:left; width:auto; }
 [hidden] { display:none !important; }
 .remember { display:flex; gap:8px; align-items:flex-start; font-size:14px; font-weight:400; }
@@ -45,17 +43,17 @@ footer { border-top:1px solid var(--line); padding-top:18px; margin-top:20px; te
 <h1>CloudNote</h1>
 <p>Google Drive Edition</p>
 </header>
-<form id="noteForm">
+<form id="noteForm" autocomplete="off">
 <fieldset class="note-picker">
 <legend>Choose note</legend>
 <div class="note-options">
-<label><input type="radio" name="note" value="ideas" checked><span>Ideas</span></label>
-<label><input type="radio" name="note" value="teaching"><span>Teach</span></label>
-<label><input type="radio" name="note" value="research"><span>Research</span></label>
+<button type="button" data-note="ideas" aria-pressed="true">Ideas</button>
+<button type="button" data-note="teaching" aria-pressed="false">Teach</button>
+<button type="button" data-note="research" aria-pressed="false">Research</button>
 </div>
 </fieldset>
 <label for="token">Private note token</label>
-<input id="token" type="password" placeholder="Enter your private note token" autocomplete="off" autocapitalize="none" spellcheck="false" required>
+<input id="token" type="password" placeholder="Enter your private note token" name="cloudnote-ideas-token" autocomplete="new-password" autocapitalize="none" spellcheck="false" required>
 <button type="button" class="secondary" id="previous" hidden>Use previously saved token</button>
 <label class="remember"><input type="checkbox" id="remember" checked> Remember this note on this device</label>
 <p class="hint">Enter the matching token once per note. Remember it only on a trusted device.</p>
@@ -82,7 +80,7 @@ const input = document.getElementById('token');
 const remember = document.getElementById('remember');
 const message = document.getElementById('message');
 const previous = document.getElementById('previous');
-const radios = Array.from(document.querySelectorAll('input[name="note"]'));
+const choices = Array.from(document.querySelectorAll('.note-options button[data-note]'));
 let selected = 'ideas';
 let legacyToken = '';
 function key(note) { return PREFIX + 'token:v2:' + note; }
@@ -99,7 +97,8 @@ function extractToken(value) {
 }
 function loadNote(note) {
   selected = note;
-  radios.forEach(radio => { radio.checked = radio.value === note; });
+  choices.forEach(choice => choice.setAttribute('aria-pressed', String(choice.dataset.note === note)));
+  input.name = 'cloudnote-' + note + '-token';
   input.value = '';
   remember.checked = true;
   message.textContent = '';
@@ -110,11 +109,13 @@ function loadNote(note) {
   previous.hidden = !legacyToken || !!input.value;
 }
 function openNote(token, note = '') {
-  if (TOKEN_PATTERN.test(token)) location.replace(APP_URL + '#' + token + (note ? ':' + note : ''));
+  if (!TOKEN_PATTERN.test(token)) return;
+  // Keep the requested note in both the query and fragment. Never put the token in the query.
+  const route = note ? '?note=' + encodeURIComponent(note) : '';
+  location.replace(APP_URL + route + '#' + token + (note ? ':' + note : ''));
 }
-radios.forEach(radio => radio.addEventListener('change', () => {
-  if (radio.checked) loadNote(radio.value);
-}));
+choices.forEach(choice => choice.addEventListener('click', () => loadNote(choice.dataset.note)));
+window.addEventListener('pageshow', event => { if (event.persisted && !location.hash) loadNote('ideas'); });
 previous.addEventListener('click', () => {
   if (!legacyToken) return;
   input.value = legacyToken;
@@ -123,13 +124,8 @@ previous.addEventListener('click', () => {
 });
 document.getElementById('noteForm').addEventListener('submit', event => {
   event.preventDefault();
-  const checked = radios.find(radio => radio.checked);
-  if (!checked) return;
-  if (checked.value !== selected) {
-    loadNote(checked.value);
-    message.textContent = 'Confirm the token for the selected note, then click Open Note.';
-    return;
-  }
+  const chosenNote = selected;
+  if (!['ideas','teaching','research'].includes(chosenNote)) return;
   const token = extractToken(input.value);
   if (!token) { message.textContent = 'Please enter a valid 64-character private token or full note link.'; input.focus(); return; }
   try {
@@ -142,7 +138,7 @@ document.getElementById('noteForm').addEventListener('submit', event => {
   } catch {
     alert(remember.checked ? 'The note could not be remembered on this device. You can still open it.' : 'The saved token could not be cleared. Check your browser storage settings.');
   }
-  openNote(token, selected);
+  openNote(token, chosenNote);
 });
 document.getElementById('forget').addEventListener('click', () => {
   let cleared = true;
