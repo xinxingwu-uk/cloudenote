@@ -49,9 +49,9 @@ footer { border-top:1px solid var(--line); padding-top:18px; margin-top:20px; te
 <fieldset class="note-picker">
 <legend>Choose note</legend>
 <div class="note-options">
-<label><input type="radio" name="note" value="research" checked><span>Research</span></label>
-<label><input type="radio" name="note" value="teaching"><span>Teaching</span></label>
-<label><input type="radio" name="note" value="ideas"><span>Ideas</span></label>
+<label><input type="radio" name="note" value="ideas" checked><span>Ideas</span></label>
+<label><input type="radio" name="note" value="teaching"><span>Teach</span></label>
+<label><input type="radio" name="note" value="research"><span>Research</span></label>
 </div>
 </fieldset>
 <label for="token">Private note token</label>
@@ -64,7 +64,7 @@ footer { border-top:1px solid var(--line); padding-top:18px; margin-top:20px; te
 <button type="button" class="secondary" id="forget">Forget selected note</button>
 </form>
 <noscript>JavaScript is required to open a note.</noscript>
-<footer>One link. Any device.</footer>
+<footer>One link. Any device, ©Xinxing Wu.</footer>
 </main>
 <script>
 'use strict';
@@ -72,15 +72,13 @@ footer { border-top:1px solid var(--line); padding-top:18px; margin-top:20px; te
 const APP_URL = 'https://script.google.com/macros/s/AKfycbzGUZN5Uo1dt-gw6N8_ytxtZGf3D226UW3ZNU7t4p-_9CDOmofY6xj6Qn0CQiBbFayUXg/exec';
 const PREFIX = 'cloudnote:cloudenote:';
 const LEGACY_KEY = PREFIX + 'last-token:v1';
-const SELECTED_KEY = PREFIX + 'selected-note:v2';
 const TOKEN_PATTERN = /^[a-f0-9]{64}$/;
-const NOTES = ['research', 'teaching', 'ideas'];
 const input = document.getElementById('token');
 const remember = document.getElementById('remember');
 const message = document.getElementById('message');
 const previous = document.getElementById('previous');
 const radios = Array.from(document.querySelectorAll('input[name="note"]'));
-let selected = 'research';
+let selected = 'ideas';
 let legacyToken = '';
 function key(note) { return PREFIX + 'token:v2:' + note; }
 function extractToken(value) {
@@ -103,7 +101,6 @@ function loadNote(note) {
   try {
     const saved = localStorage.getItem(key(note));
     if (saved && TOKEN_PATTERN.test(saved)) input.value = saved;
-    localStorage.setItem(SELECTED_KEY, note);
   } catch { remember.checked = false; }
   previous.hidden = !legacyToken || !!input.value;
 }
@@ -152,14 +149,11 @@ document.getElementById('forget').addEventListener('click', () => {
 if (TOKEN_PATTERN.test(location.hash.slice(1))) {
   openNote(location.hash.slice(1));
 } else {
-  let initial = 'research';
   try {
-    const saved = localStorage.getItem(SELECTED_KEY);
-    if (NOTES.includes(saved)) initial = saved;
     const old = localStorage.getItem(LEGACY_KEY);
     if (old && TOKEN_PATTERN.test(old)) legacyToken = old;
   } catch { /* The form remains usable without local storage. */ }
-  loadNote(initial);
+  loadNote('ideas');
   if (location.hash) message.textContent = 'The private link is invalid. Please enter a valid token.';
 }
 </script>
