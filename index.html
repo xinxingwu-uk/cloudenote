@@ -73,6 +73,11 @@ const APP_URL = 'https://script.google.com/macros/s/AKfycbzGUZN5Uo1dt-gw6N8_ytxt
 const PREFIX = 'cloudnote:cloudenote:';
 const LEGACY_KEY = PREFIX + 'last-token:v1';
 const TOKEN_PATTERN = /^[a-f0-9]{64}$/;
+const SCOPED_PATTERN = /^([a-f0-9]{64}):(ideas|teaching|research)$/;
+function tokenFromHash(hash) {
+  const match = SCOPED_PATTERN.exec(hash);
+  return match ? match[1] : TOKEN_PATTERN.test(hash) ? hash : '';
+}
 const input = document.getElementById('token');
 const remember = document.getElementById('remember');
 const message = document.getElementById('message');
@@ -84,12 +89,12 @@ function key(note) { return PREFIX + 'token:v2:' + note; }
 function extractToken(value) {
   const raw = value.trim();
   if (TOKEN_PATTERN.test(raw)) return raw;
-  if (raw.startsWith('#')) return TOKEN_PATTERN.test(raw.slice(1)) ? raw.slice(1) : '';
+  if (raw.startsWith('#')) return tokenFromHash(raw.slice(1));
   try {
     const url = new URL(raw);
     if (url.protocol !== 'https:') return '';
     const hash = url.hash.slice(1);
-    return TOKEN_PATTERN.test(hash) ? hash : '';
+    return tokenFromHash(hash);
   } catch { return ''; }
 }
 function loadNote(note) {
@@ -104,8 +109,8 @@ function loadNote(note) {
   } catch { remember.checked = false; }
   previous.hidden = !legacyToken || !!input.value;
 }
-function openNote(token) {
-  if (TOKEN_PATTERN.test(token)) location.replace(APP_URL + '#' + token);
+function openNote(token, note = '') {
+  if (TOKEN_PATTERN.test(token)) location.replace(APP_URL + '#' + token + (note ? ':' + note : ''));
 }
 radios.forEach(radio => radio.addEventListener('change', () => {
   if (radio.checked) loadNote(radio.value);
@@ -118,6 +123,13 @@ previous.addEventListener('click', () => {
 });
 document.getElementById('noteForm').addEventListener('submit', event => {
   event.preventDefault();
+  const checked = radios.find(radio => radio.checked);
+  if (!checked) return;
+  if (checked.value !== selected) {
+    loadNote(checked.value);
+    message.textContent = 'Confirm the token for the selected note, then click Open Note.';
+    return;
+  }
   const token = extractToken(input.value);
   if (!token) { message.textContent = 'Please enter a valid 64-character private token or full note link.'; input.focus(); return; }
   try {
@@ -130,7 +142,7 @@ document.getElementById('noteForm').addEventListener('submit', event => {
   } catch {
     alert(remember.checked ? 'The note could not be remembered on this device. You can still open it.' : 'The saved token could not be cleared. Check your browser storage settings.');
   }
-  openNote(token);
+  openNote(token, selected);
 });
 document.getElementById('forget').addEventListener('click', () => {
   let cleared = true;
@@ -146,8 +158,12 @@ document.getElementById('forget').addEventListener('click', () => {
   input.focus();
 });
 // Existing complete links still open directly without saving or relabeling a token.
-if (TOKEN_PATTERN.test(location.hash.slice(1))) {
-  openNote(location.hash.slice(1));
+const directHash = location.hash.slice(1);
+const directScoped = SCOPED_PATTERN.exec(directHash);
+if (directScoped) {
+  openNote(directScoped[1], directScoped[2]);
+} else if (TOKEN_PATTERN.test(directHash)) {
+  openNote(directHash);
 } else {
   try {
     const old = localStorage.getItem(LEGACY_KEY);
