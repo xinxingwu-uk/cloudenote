@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>CloudNote</title>
-<!-- CloudNote homepage v2: token entry, not an unconditional redirect. -->
+<!-- CloudNote: local note selection; no private tokens in source. -->
 <style>
 :root { color-scheme: light; --ink:#172334; --muted:#5e6b7d; --line:#d7dee7; --accent:#215ac4; }
 * { box-sizing:border-box; }
@@ -17,7 +17,16 @@ h1 { font-size:30px; letter-spacing:-.7px; margin:8px 0 2px; }
 header p,footer { color:var(--muted); margin:0; }
 label { font-weight:600; }
 input[type=password] { display:block; width:100%; padding:12px; margin:8px 0 14px; border:1px solid #aebaca; border-radius:8px; font:inherit; }
-input:focus-visible, button:focus-visible { outline:3px solid #96b7f5; outline-offset:2px; }
+input:focus-visible, button:focus-visible, .note-options input:focus-visible + span { outline:3px solid #96b7f5; outline-offset:2px; }
+.note-picker { border:0; padding:0; margin:0 0 18px; min-width:0; }
+.note-picker legend { font-weight:600; margin-bottom:8px; padding:0; }
+.note-options { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px; padding:4px; border:1px solid var(--line); background:#f5f7fa; border-radius:9px; }
+.note-options label { position:relative; cursor:pointer; min-width:0; }
+.note-options input { position:absolute; opacity:0; width:1px; height:1px; }
+.note-options span { display:block; text-align:center; font-size:13px; padding:9px 2px; border-radius:6px; color:var(--muted); }
+.note-options input:checked + span { color:white; background:var(--accent); }
+#previous { padding:6px 0; font-size:12px; text-align:left; width:auto; }
+[hidden] { display:none !important; }
 .remember { display:flex; gap:8px; align-items:flex-start; font-size:14px; font-weight:400; }
 .remember input { margin-top:4px; accent-color:var(--accent); }
 button { width:100%; cursor:pointer; border:0; border-radius:8px; padding:12px; font:inherit; font-weight:600; }
@@ -37,13 +46,22 @@ footer { border-top:1px solid var(--line); padding-top:18px; margin-top:20px; te
 <p>Google Drive Edition</p>
 </header>
 <form id="noteForm">
+<fieldset class="note-picker">
+<legend>Choose note</legend>
+<div class="note-options">
+<label><input type="radio" name="note" value="research" checked><span>Research</span></label>
+<label><input type="radio" name="note" value="teaching"><span>Teaching</span></label>
+<label><input type="radio" name="note" value="ideas"><span>Ideas</span></label>
+</div>
+</fieldset>
 <label for="token">Private note token</label>
 <input id="token" type="password" placeholder="Enter your private note token" autocomplete="off" autocapitalize="none" spellcheck="false" required>
+<button type="button" class="secondary" id="previous" hidden>Use previously saved token</button>
 <label class="remember"><input type="checkbox" id="remember" checked> Remember this note on this device</label>
-<p class="hint">Use this option only on a trusted personal device. You can paste the token or the complete private note link.</p>
+<p class="hint">Enter the matching token once per note. Remember it only on a trusted device.</p>
 <p id="message" role="status" aria-live="polite"></p>
 <button type="submit" class="primary">Open Note</button>
-<button type="button" class="secondary" id="forget">Forget saved note</button>
+<button type="button" class="secondary" id="forget">Forget selected note</button>
 </form>
 <noscript>JavaScript is required to open a note.</noscript>
 <footer>One link. Any device.</footer>
@@ -52,11 +70,19 @@ footer { border-top:1px solid var(--line); padding-top:18px; margin-top:20px; te
 'use strict';
 // Public deployment URL. Never place private note tokens in this file.
 const APP_URL = 'https://script.google.com/macros/s/AKfycbzGUZN5Uo1dt-gw6N8_ytxtZGf3D226UW3ZNU7t4p-_9CDOmofY6xj6Qn0CQiBbFayUXg/exec';
-const STORAGE_KEY = 'cloudnote:cloudenote:last-token:v1';
+const PREFIX = 'cloudnote:cloudenote:';
+const LEGACY_KEY = PREFIX + 'last-token:v1';
+const SELECTED_KEY = PREFIX + 'selected-note:v2';
 const TOKEN_PATTERN = /^[a-f0-9]{64}$/;
+const NOTES = ['research', 'teaching', 'ideas'];
 const input = document.getElementById('token');
 const remember = document.getElementById('remember');
 const message = document.getElementById('message');
+const previous = document.getElementById('previous');
+const radios = Array.from(document.querySelectorAll('input[name="note"]'));
+let selected = 'research';
+let legacyToken = '';
+function key(note) { return PREFIX + 'token:v2:' + note; }
 function extractToken(value) {
   const raw = value.trim();
   if (TOKEN_PATTERN.test(raw)) return raw;
@@ -68,40 +94,72 @@ function extractToken(value) {
     return TOKEN_PATTERN.test(hash) ? hash : '';
   } catch { return ''; }
 }
-function clearSaved() {
-  try { localStorage.removeItem(STORAGE_KEY); return true; }
-  catch { return false; }
+function loadNote(note) {
+  selected = note;
+  radios.forEach(radio => { radio.checked = radio.value === note; });
+  input.value = '';
+  remember.checked = true;
+  message.textContent = '';
+  try {
+    const saved = localStorage.getItem(key(note));
+    if (saved && TOKEN_PATTERN.test(saved)) input.value = saved;
+    localStorage.setItem(SELECTED_KEY, note);
+  } catch { remember.checked = false; }
+  previous.hidden = !legacyToken || !!input.value;
 }
 function openNote(token) {
   if (TOKEN_PATTERN.test(token)) location.replace(APP_URL + '#' + token);
 }
+radios.forEach(radio => radio.addEventListener('change', () => {
+  if (radio.checked) loadNote(radio.value);
+}));
+previous.addEventListener('click', () => {
+  if (!legacyToken) return;
+  input.value = legacyToken;
+  message.textContent = 'Make sure this previous token belongs to the selected note before opening.';
+  input.focus();
+});
 document.getElementById('noteForm').addEventListener('submit', event => {
   event.preventDefault();
   const token = extractToken(input.value);
   if (!token) { message.textContent = 'Please enter a valid 64-character private token or full note link.'; input.focus(); return; }
   try {
-    if (remember.checked) localStorage.setItem(STORAGE_KEY, token);
-    else if (!clearSaved()) throw new Error('Storage unavailable');
+    if (remember.checked) localStorage.setItem(key(selected), token);
+    else localStorage.removeItem(key(selected));
+    if (legacyToken === token) {
+      localStorage.removeItem(LEGACY_KEY);
+      legacyToken = '';
+    }
   } catch {
     alert(remember.checked ? 'The note could not be remembered on this device. You can still open it.' : 'The saved token could not be cleared. Check your browser storage settings.');
   }
   openNote(token);
 });
 document.getElementById('forget').addEventListener('click', () => {
-  const cleared = clearSaved();
+  let cleared = true;
+  try { localStorage.removeItem(key(selected));
+    // Clear the old single-token entry too if it is the same as the selected token.
+    if (legacyToken && legacyToken === extractToken(input.value)) {
+      localStorage.removeItem(LEGACY_KEY); legacyToken = '';
+    }
+  } catch { cleared = false; }
   input.value = ''; remember.checked = false;
-  message.textContent = cleared ? 'Saved note forgotten on this browser.' : 'Unable to clear browser storage. Check your browser settings.';
+  previous.hidden = !legacyToken;
+  message.textContent = cleared ? 'Saved token for this note forgotten.' : 'Unable to clear browser storage. Check your browser settings.';
   input.focus();
 });
-// Only a valid explicit URL fragment may automatically open a note.
-// The ordinary homepage always stays on the token-entry form.
+// Existing complete links still open directly without saving or relabeling a token.
 if (TOKEN_PATTERN.test(location.hash.slice(1))) {
   openNote(location.hash.slice(1));
 } else {
+  let initial = 'research';
   try {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved && TOKEN_PATTERN.test(saved)) input.value = saved;
-  } catch { remember.checked = false; }
+    const saved = localStorage.getItem(SELECTED_KEY);
+    if (NOTES.includes(saved)) initial = saved;
+    const old = localStorage.getItem(LEGACY_KEY);
+    if (old && TOKEN_PATTERN.test(old)) legacyToken = old;
+  } catch { /* The form remains usable without local storage. */ }
+  loadNote(initial);
   if (location.hash) message.textContent = 'The private link is invalid. Please enter a valid token.';
 }
 </script>
