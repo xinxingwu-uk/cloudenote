@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>CloudNote</title>
+<!-- CloudNote homepage v2: token entry, not an unconditional redirect. -->
 <style>
 :root { color-scheme: light; --ink:#172334; --muted:#5e6b7d; --line:#d7dee7; --accent:#215ac4; }
 * { box-sizing:border-box; }
@@ -44,11 +45,12 @@ footer { border-top:1px solid var(--line); padding-top:18px; margin-top:20px; te
 <button type="submit" class="primary">Open Note</button>
 <button type="button" class="secondary" id="forget">Forget saved note</button>
 </form>
+<noscript>JavaScript is required to open a note.</noscript>
 <footer>One link. Any device.</footer>
 </main>
 <script>
 'use strict';
-// Existing CloudNote deployment. This is the public app URL, not a private token.
+// Public deployment URL. Never place private note tokens in this file.
 const APP_URL = 'https://script.google.com/macros/s/AKfycbzGUZN5Uo1dt-gw6N8_ytxtZGf3D226UW3ZNU7t4p-_9CDOmofY6xj6Qn0CQiBbFayUXg/exec';
 const STORAGE_KEY = 'cloudnote:cloudenote:last-token:v1';
 const TOKEN_PATTERN = /^[a-f0-9]{64}$/;
@@ -71,7 +73,7 @@ function clearSaved() {
   catch { return false; }
 }
 function openNote(token) {
-  location.replace(APP_URL + '#' + token);
+  if (TOKEN_PATTERN.test(token)) location.replace(APP_URL + '#' + token);
 }
 document.getElementById('noteForm').addEventListener('submit', event => {
   event.preventDefault();
@@ -81,9 +83,7 @@ document.getElementById('noteForm').addEventListener('submit', event => {
     if (remember.checked) localStorage.setItem(STORAGE_KEY, token);
     else if (!clearSaved()) throw new Error('Storage unavailable');
   } catch {
-    message.textContent = 'Browser storage is unavailable. Opening the note without changing saved preferences.';
-    if (remember.checked) alert('The note could not be remembered on this device. You can still open it.');
-    else alert('The saved token could not be cleared. Check your browser storage settings.');
+    alert(remember.checked ? 'The note could not be remembered on this device. You can still open it.' : 'The saved token could not be cleared. Check your browser storage settings.');
   }
   openNote(token);
 });
@@ -93,7 +93,8 @@ document.getElementById('forget').addEventListener('click', () => {
   message.textContent = cleared ? 'Saved note forgotten on this browser.' : 'Unable to clear browser storage. Check your browser settings.';
   input.focus();
 });
-// Existing links keep their original direct-open behavior. They do not silently save a new token.
+// Only a valid explicit URL fragment may automatically open a note.
+// The ordinary homepage always stays on the token-entry form.
 if (TOKEN_PATTERN.test(location.hash.slice(1))) {
   openNote(location.hash.slice(1));
 } else {
