@@ -1,0 +1,7 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CloudNote</title></head><body style="font:16px system-ui;max-width:600px;margin:60px auto;padding:20px"><h1>CloudNote</h1><p id="message">Opening your Google Drive note…</p><script>
+// Replace only the placeholder below with your deployed /exec URL.
+const APP_URL = 'https://script.google.com/macros/s/AKfycbzGUZN5Uo1dt-gw6N8_ytxtZGf3D226UW3ZNU7t4p-_9CDOmofY6xj6Qn0CQiBbFayUXg/exec';
+if(/^https:\/\/script\.google\.com\/.*\/exec$/.test(APP_URL)) {
+  location.replace(APP_URL+location.hash);
+} else {document.getElementById('message').textContent='The owner must configure the Apps Script deployment URL in this file.';}
+</script></body></html>
